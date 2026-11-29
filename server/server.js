@@ -25,6 +25,34 @@ function fields(body, names) {
             .map(name => [name, body[name]])
     );
 }
+const authorFields = ['name', 'born'];
+app.get('/api/authors', route(async (req, res) => {
+    res.json(await Author.find().sort('name'));
+}));
+
+app.get('/api/authors/:id', route(async (req, res) => {
+    res.json(await find(Author, req.params.id));
+}));
+
+app.post('/api/authors', route(async (req, res) => {
+    const author = await Author.create(
+        fields(req.body, authorFields)
+    );
+
+    res.location(`/api/authors/${author.id}`)
+        .status(201)
+        .json(author);
+}));
+
+app.patch('/api/authors/:id', route(async (req, res) => {
+    const author = await find(Author, req.params.id);
+
+    author.set(fields(req.body, authorFields));
+
+    await author.save();
+
+    res.json(author);
+}));
 
 app.use('/api', (req, res) => {
     res.status(404).json({
