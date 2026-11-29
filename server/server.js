@@ -26,6 +26,31 @@ function fields(body, names) {
     );
 }
 const authorFields = ['name', 'born'];
+
+const bookFields = [
+    'title',
+    'author',
+    'year',
+    'genre',
+    'read',
+    'rating',
+    'tags'
+];
+
+async function checkAuthor(id) {
+    if (
+        !mongoose.isObjectIdOrHexString(id) ||
+        !(await Author.exists({ _id: id }))
+    ) {
+        fail(400, 'Author must be an existing author id');
+    }
+}
+
+async function populate(book) {
+    await book.populate('author', 'name');
+    return book;
+}
+
 app.get('/api/authors', route(async (req, res) => {
     res.json(await Author.find().sort('name'));
 }));
@@ -65,6 +90,26 @@ app.delete('/api/authors/:id', route(async (req, res) => {
     res.status(204).end();
 }));
 
+
+app.get('/api/books/:id', route(async (req, res) => {
+    res.json(await populate(await find(Book, req.params.id)));
+}));
+
+app.post('/api/books', route(async (req, res) => {
+    const book = new Book(fields(req.body, bookFields));
+
+    await book.validate();
+    await checkAuthor(book.author);
+    await book.save();
+
+    res.location(`/api/books/${book.id}`)
+        .status(201)
+        .json(await populate(book));
+}));
+
+
+
+
 app.use('/api', (req, res) => {
     res.status(404).json({
         error: 'Not found'
@@ -84,6 +129,7 @@ app.use((err, req, res, next) => {
         error: 'Something went wrong'
     });
 });
+
 try {
     await mongoose.connect(
         process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/readinglist',
