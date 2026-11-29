@@ -1,6 +1,50 @@
+import express from 'express';
+import cors from 'cors';
 import mongoose from 'mongoose';
 import Author from './models/Author.js';
 import Book from './models/Book.js';
+import { genres } from './models/shared.js';
+import Book from './models/Book.js';
+const app = express();
+
+app.use(cors({
+    origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+    exposedHeaders: ['X-Total-Count']
+}));
+
+app.use(express.json());
+
+function fields(body, names) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        fail(400, 'Expected an object body');
+    }
+
+    return Object.fromEntries(
+        names
+            .filter(name => Object.hasOwn(body, name))
+            .map(name => [name, body[name]])
+    );
+}
+
+app.use('/api', (req, res) => {
+    res.status(404).json({
+        error: 'Not found'
+    });
+});
+
+app.use((err, req, res, next) => {
+    if (err.type === 'entity.parse.failed') {
+        return res.status(400).json({
+            error: 'Malformed JSON'
+        });
+    }
+
+    console.error(err);
+
+    res.status(500).json({
+        error: 'Something went wrong'
+    });
+});
 try {
     await mongoose.connect(
         process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/readinglist',
