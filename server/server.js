@@ -53,6 +53,17 @@ app.patch('/api/authors/:id', route(async (req, res) => {
 
     res.json(author);
 }));
+app.delete('/api/authors/:id', route(async (req, res) => {
+    const author = await find(Author, req.params.id);
+
+    if (await Book.exists({ author: author._id })) {
+        fail(409, 'Cannot delete an author who has books');
+    }
+
+    await author.deleteOne();
+
+    res.status(204).end();
+}));
 
 app.use('/api', (req, res) => {
     res.status(404).json({
