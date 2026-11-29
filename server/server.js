@@ -107,6 +107,45 @@ app.post('/api/books', route(async (req, res) => {
         .json(await populate(book));
 }));
 
+async function update(req, res, replace) {
+    const book = await find(Book, req.params.id);
+    const data = fields(req.body, bookFields);
+
+    if (replace) {
+        const replacement = new Book(data);
+
+        await replacement.validate();
+
+        for (const key of bookFields) {
+            book.set(key, replacement.get(key));
+        }
+    } else {
+        book.set(data);
+    }
+
+    await book.validate();
+    await checkAuthor(book.author);
+    await book.save();
+
+    res.json(await populate(book));
+}
+
+app.put('/api/books/:id', route(async (req, res) => {
+    await update(req, res, true);
+}));
+
+app.patch('/api/books/:id', route(async (req, res) => {
+    await update(req, res, false);
+}));
+
+app.delete('/api/books/:id', route(async (req, res) => {
+    const book = await find(Book, req.params.id);
+
+    await book.deleteOne();
+
+    res.status(204).end();
+}));
+
 
 
 
