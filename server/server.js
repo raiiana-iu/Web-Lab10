@@ -194,10 +194,58 @@ app.get('/api/books', route(async (req, res) => {
         );
     }
 
-    const books = await Book.find(filter)
-        .populate('author','name');
+    const sort = q.sort ?? 'createdAt';
+    const order = q.order ?? 'asc';
 
-    res.json(books);
+    if (
+        !['title', 'year', 'rating', 'createdAt'].includes(sort) ||
+        !['asc', 'desc'].includes(order)
+    ) {
+        fail(400, 'Invalid sort or order');
+    }
+
+    function positive(value, fallback, max) {
+        if (value === undefined) {
+            return fallback;
+        }
+
+        const n = Number(value);
+
+        if (
+            !/^\d+$/.test(value) ||
+            !Number.isSafeInteger(n) ||
+            n < 1 ||
+            n > max
+        ) {
+            fail(400, 'Invalid page or limit');
+        }
+
+        return n;
+    }
+
+    const limit = positive(q.limit, 10, 50);
+    const page = positive(q.page, 1, Number.MAX_SAFE_INTEGER);
+
+    const skip = (page - 1) * limit;
+
+    if (!Number.isSafeInteger(skip)) {
+        fail(400, 'Page too large');
+    }
+
+    const [books, total] = await Promise.all([
+        Book.find(filter)
+            .sort({
+                [sort]: order === 'asc' ? 1 : -1,
+                _id: 1
+            })
+            .skip(skip)
+            .limit(limit)
+            .populate('author', 'name'),
+
+        Book.countDocuments(filter)
+    ]);
+
+    res.set('X-Total-Count', String(total)).json(books);
 }));
 
 
