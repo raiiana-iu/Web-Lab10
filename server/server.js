@@ -146,6 +146,60 @@ app.delete('/api/books/:id', route(async (req, res) => {
     res.status(204).end();
 }));
 
+app.get('/api/books', route(async (req, res) => {
+    const q = req.query;
+    const filter = {};
+
+    for (const [key, value] of Object.entries(q)) {
+        if (typeof value !== 'string') {
+            fail(400, `Invalid or repeated parameter: ${key}`);
+        }
+    }
+
+    if (q.genre !== undefined) {
+        if (!genres.includes(q.genre)) {
+            fail(400, 'Invalid genre');
+        }
+
+        filter.genre = q.genre;
+    }
+
+    if (q.read !== undefined) {
+        if (!['true', 'false'].includes(q.read)) {
+            fail(400, 'Invalid read');
+        }
+
+        filter.read = q.read === 'true';
+    }
+
+    if (q.author !== undefined) {
+        checkId(q.author);
+        filter.author = q.author;
+    }
+
+    if (q.tag !== undefined) {
+        const tag = q.tag.trim().toLowerCase();
+
+        if (!tag || tag.length > 20) {
+            fail(400, 'Invalid tag');
+        }
+
+        filter.tags = tag;
+    }
+
+    if (q.q !== undefined) {
+        filter.title = new RegExp(
+            q.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+            'i'
+        );
+    }
+
+    const books = await Book.find(filter)
+        .populate('author','name');
+
+    res.json(books);
+}));
+
 
 
 
