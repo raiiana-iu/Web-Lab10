@@ -2,7 +2,6 @@ import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
 import Author from './models/Author.js';
-import Book from './models/Book.js';
 import { genres } from './models/shared.js';
 import Book from './models/Book.js';
 const app = express();
@@ -13,6 +12,69 @@ app.use(cors({
 }));
 
 app.use(express.json());
+
+function fail(status, message) {
+    const error = new Error(message);
+    error.status = status;
+    throw error;
+}
+
+function translate(error, res, next) {
+    if (error.name === 'ValidationError') {
+        return res.status(400).json({
+            error: 'Validation failed',
+            details: Object.values(error.errors).map(e => e.message)
+        });
+    }
+
+    if (error.name === 'CastError') {
+        return res.status(400).json({
+            error: 'Invalid value'
+        });
+    }
+
+    if (error.code === 11000) {
+        return res.status(409).json({
+            error: 'Duplicate name or book title and author'
+        });
+    }
+
+    if ([400, 404, 409].includes(error.status)) {
+        return res.status(error.status).json({
+            error: error.message
+        });
+    }
+
+    next(error);
+}
+
+function route(handler) {
+    return async (req, res, next) => {
+        try {
+            await handler(req, res);
+        } catch (error) {
+            translate(error, res, next);
+        }
+    };
+}
+
+function checkId(id) {
+    if (!mongoose.isObjectIdOrHexString(id)) {
+        fail(400, 'Invalid ObjectId');
+    }
+}
+
+async function find(Model, id) {
+    checkId(id);
+
+    const doc = await Model.findById(id);
+
+    if (!doc) {
+        fail(404, 'Not found');
+    }
+
+    return doc;
+}
 
 function fields(body, names) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -144,6 +206,32 @@ app.delete('/api/books/:id', route(async (req, res) => {
     await book.deleteOne();
 
     res.status(204).end();
+}));
+
+app.get('/api/stats', route(async (req, res) => {
+    const books = await Book.find();
+
+    const read = books.filter(b => b.read).length;
+    const rated = books.filter(b => b.rating !== null);
+
+    const byGenre = {};
+
+    for (const b of books) {
+        byGenre[b.genre] = (byGenre[b.genre] || 0) + 1;
+    }
+
+    res.json({
+        total: books.length,
+        read,
+        unread: books.length - read,
+        averageRating: rated.length
+            ? Math.round(
+                rated.reduce((sum, b) => sum + b.rating, 0) /
+                rated.length * 10
+            ) / 10
+            : null,
+        byGenre
+    });
 }));
 
 app.get('/api/books', route(async (req, res) => {
